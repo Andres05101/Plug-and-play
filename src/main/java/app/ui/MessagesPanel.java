@@ -2,7 +2,6 @@ package app.ui;
 
 import app.dto.PluginMessage;
 
-import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -15,7 +14,6 @@ public class MessagesPanel extends JPanel {
 
     public MessagesPanel() {
         setLayout(new BorderLayout());
-        setBorder(BorderFactory.createTitledBorder("Mensajes y errores"));
         JList<String> list = new JList<>(model);
         add(new JScrollPane(list), BorderLayout.CENTER);
     }

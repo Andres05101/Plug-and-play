@@ -9,28 +9,36 @@ import app.persistence.TextFileRepository;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.DefaultListModel;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextPane;
+import javax.swing.border.TitledBorder;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Highlighter;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 public class MainWindow extends JFrame {
     private final JTextPane editor = new JTextPane();
@@ -39,6 +47,8 @@ public class MainWindow extends JFrame {
     private final IdeUnillanos kernel = new IdeUnillanos();
     private final TextFileRepository repository = new TextFileRepository();
     private final JComboBox<String> pluginSelector = new JComboBox<>();
+    private final DefaultListModel<String> loadedPluginsModel = new DefaultListModel<>();
+    private final Set<String> loadedPlugins = new LinkedHashSet<>();
     private File currentFile;
 
     public MainWindow() {
@@ -48,7 +58,6 @@ public class MainWindow extends JFrame {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLayout(new BorderLayout());
         createMenu();
-        createTopBar();
         createMainLayout();
         loadPlugins();
     }
@@ -68,28 +77,95 @@ public class MainWindow extends JFrame {
         setJMenuBar(menuBar);
     }
 
-    private void createTopBar() {
-        JPanel topBar = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        JButton runSelected = new JButton("Ejecutar plugin");
-        JButton runAll = new JButton("Ejecutar todos");
+    private void createMainLayout() {
+        JPanel leftPane = buildLeftPane();
+        JPanel rightPane = buildRightPane();
 
-        runSelected.addActionListener(e -> executeSelectedPlugin());
-        runAll.addActionListener(e -> executeAllPlugins());
+        JSplitPane horizontalSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPane, rightPane);
+        horizontalSplit.setResizeWeight(0.35);
 
-        topBar.add(new JLabel("Plugin:"));
-        topBar.add(pluginSelector);
-        topBar.add(runSelected);
-        topBar.add(runAll);
-        add(topBar, BorderLayout.NORTH);
+        JPanel footer = new JPanel(new BorderLayout());
+        footer.setBorder(new TitledBorder("Salida de mensajes"));
+        footer.add(messagesPanel, BorderLayout.CENTER);
+
+        JSplitPane verticalSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, horizontalSplit, footer);
+        verticalSplit.setResizeWeight(0.88);
+
+        add(verticalSplit, BorderLayout.CENTER);
     }
 
-    private void createMainLayout() {
-        JScrollPane editorPane = new JScrollPane(editor);
-        JSplitPane bottomSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, resultsPanel, messagesPanel);
-        bottomSplit.setResizeWeight(0.65);
-        JSplitPane mainSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, editorPane, bottomSplit);
-        mainSplit.setResizeWeight(0.6);
-        add(mainSplit, BorderLayout.CENTER);
+    private JPanel buildLeftPane() {
+        JPanel leftPane = new JPanel(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(6, 6, 6, 6);
+        gbc.gridx = 0;
+        gbc.weightx = 1;
+        gbc.fill = GridBagConstraints.BOTH;
+
+        JPanel loadComponentsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        loadComponentsPanel.setBorder(new TitledBorder("Cargar componente"));
+        JButton addComponentButton = new JButton("Cargar componente");
+        addComponentButton.addActionListener(e -> addSelectedPlugin());
+        loadComponentsPanel.add(new JLabel("Componente:"));
+        loadComponentsPanel.add(pluginSelector);
+        loadComponentsPanel.add(addComponentButton);
+
+        gbc.gridy = 0;
+        gbc.weighty = 0.2;
+        leftPane.add(loadComponentsPanel, gbc);
+
+        JPanel loadedPanel = new JPanel(new BorderLayout());
+        loadedPanel.setBorder(new TitledBorder("Componentes cargados"));
+        JList<String> loadedList = new JList<>(loadedPluginsModel);
+        loadedPanel.add(new JScrollPane(loadedList), BorderLayout.CENTER);
+
+        gbc.gridy = 1;
+        gbc.weighty = 0.7;
+        leftPane.add(loadedPanel, gbc);
+
+        JPanel executePanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        executePanel.setBorder(new TitledBorder("Ejecutar componentes"));
+        JButton executeComponents = new JButton("Ejecutar componentes");
+        executeComponents.addActionListener(e -> executeLoadedPlugins());
+        executePanel.add(executeComponents);
+
+        gbc.gridy = 2;
+        gbc.weighty = 0.1;
+        leftPane.add(executePanel, gbc);
+
+        return leftPane;
+    }
+
+    private JPanel buildRightPane() {
+        JPanel rightPane = new JPanel(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(6, 6, 6, 6);
+        gbc.gridx = 0;
+        gbc.weightx = 1;
+        gbc.fill = GridBagConstraints.BOTH;
+
+        JPanel filePanel = new JPanel(new BorderLayout());
+        filePanel.setBorder(new TitledBorder("Archivo inicial"));
+        JPanel fileTop = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JButton openFileButton = new JButton("Cargar archivo");
+        openFileButton.addActionListener(e -> openFile());
+        fileTop.add(openFileButton);
+        filePanel.add(fileTop, BorderLayout.NORTH);
+        filePanel.add(new JScrollPane(editor), BorderLayout.CENTER);
+
+        gbc.gridy = 0;
+        gbc.weighty = 0.6;
+        rightPane.add(filePanel, gbc);
+
+        JPanel processedPanel = new JPanel(new BorderLayout());
+        processedPanel.setBorder(new TitledBorder("Archivo procesado"));
+        processedPanel.add(resultsPanel, BorderLayout.CENTER);
+
+        gbc.gridy = 1;
+        gbc.weighty = 0.4;
+        rightPane.add(processedPanel, gbc);
+
+        return rightPane;
     }
 
     private void loadPlugins() {
@@ -135,20 +211,33 @@ public class MainWindow extends JFrame {
         }
     }
 
-    private void executeSelectedPlugin() {
+    private void addSelectedPlugin() {
         String pluginName = (String) pluginSelector.getSelectedItem();
         if (pluginName == null) {
             return;
         }
-        runPlugin(pluginName);
+        if (loadedPlugins.add(pluginName)) {
+            loadedPluginsModel.addElement(pluginName);
+            messagesPanel.addMessages(List.of(
+                    new app.dto.PluginMessage(app.dto.PluginMessage.Type.INFO, "UI",
+                            "Componente cargado: " + pluginName)
+            ));
+        }
     }
 
-    private void executeAllPlugins() {
+    private void executeLoadedPlugins() {
+        if (loadedPlugins.isEmpty()) {
+            messagesPanel.clear();
+            messagesPanel.addMessages(List.of(
+                    new app.dto.PluginMessage(app.dto.PluginMessage.Type.WARN, "UI",
+                            "No hay componentes cargados para ejecutar.")
+            ));
+            return;
+        }
         messagesPanel.clear();
         clearHighlighting();
         StringBuilder allResults = new StringBuilder();
-        for (int i = 0; i < pluginSelector.getItemCount(); i++) {
-            String pluginName = pluginSelector.getItemAt(i);
+        for (String pluginName : loadedPlugins) {
             PluginResult result = buildAndExecute(pluginName);
             allResults.append("=== ").append(pluginName).append(" ===\n");
             allResults.append(formatResultData(result.getData())).append("\n\n");
@@ -158,19 +247,6 @@ public class MainWindow extends JFrame {
             }
         }
         resultsPanel.setText(allResults.toString());
-    }
-
-    private void runPlugin(String pluginName) {
-        messagesPanel.clear();
-        if ("ResaltarTexto".equals(pluginName)) {
-            clearHighlighting();
-        }
-        PluginResult result = buildAndExecute(pluginName);
-        resultsPanel.setText(formatResultData(result.getData()));
-        messagesPanel.addMessages(result.getMessages());
-        if ("ResaltarTexto".equals(pluginName)) {
-            applyHighlights(result);
-        }
     }
 
     private PluginResult buildAndExecute(String pluginName) {
@@ -199,7 +275,6 @@ public class MainWindow extends JFrame {
         return String.valueOf(data);
     }
 
-    @SuppressWarnings("unchecked")
     private void applyHighlights(PluginResult result) {
         if (!(result.getData() instanceof List<?> list)) {
             return;
